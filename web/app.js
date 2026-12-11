@@ -20,6 +20,7 @@
     logTimer: null,
     logFetching: false,
     lastSysLogText: "",
+    lastSysLogRaw: [],
   };
 
   const $ = (id) => document.getElementById(id);
@@ -147,10 +148,15 @@
   }
 
   // --- Sparkline SVG renderer (with 80% threshold line & gradient area) ---
+  function cssVar(name, fallback) {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  }
+
   function renderSparkline(svgEl, values, strokeColor, gradId) {
     const w = 320, h = 72, pad = 6;
     const y80 = h - pad - 0.8 * (h - pad * 2);
-    const threshLine = `<line x1="0" y1="${y80.toFixed(1)}" x2="${w}" y2="${y80.toFixed(1)}" stroke="#D96570" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" />`;
+    const threshLine = `<line x1="0" y1="${y80.toFixed(1)}" x2="${w}" y2="${y80.toFixed(1)}" stroke="${cssVar("--accent-rose", "#A11B1B")}" stroke-opacity="0.5" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" />`;
 
     if (!values || values.length === 0) {
       svgEl.innerHTML = threshLine;
@@ -225,7 +231,7 @@
       `<div class="disk-ring-wrap">` +
       `<svg class="disk-ring-svg" viewBox="0 0 144 144">` +
       `<defs><linearGradient id="diskRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">` +
-      `<stop offset="0%" stop-color="#4285F4"/><stop offset="55%" stop-color="#6E63F5"/><stop offset="100%" stop-color="#9B72CB"/>` +
+      `<stop offset="0%" stop-color="${cssVar("--accent-blue", "#A85B00")}"/><stop offset="100%" stop-color="${cssVar("--accent-blue", "#A85B00")}"/>` +
       `</linearGradient></defs>` +
       `<circle class="disk-ring-track" cx="72" cy="72" r="${r}"/>` +
       `<circle class="disk-ring-fill" cx="72" cy="72" r="${r}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"/>` +
@@ -372,8 +378,8 @@
     }
     $("sysTime").textContent = cur.ts || "—";
 
-    renderSparkline($("cpuSpark"), cpuVals, "#4285F4", "cpuSparkGrad");
-    renderSparkline($("ramSpark"), hist.map((x) => Number(x.ram_pct) || 0), "#9B72CB", "ramSparkGrad");
+    renderSparkline($("cpuSpark"), cpuVals, cssVar("--accent-blue", "#A85B00"), "cpuSparkGrad");
+    renderSparkline($("ramSpark"), hist.map((x) => Number(x.ram_pct) || 0), cssVar("--accent-indigo", "#2B3A45"), "ramSparkGrad");
 
     renderDiskStorage(cur.disks || {});
   }
@@ -1063,6 +1069,7 @@
       tr.append(td1, td2, td3);
       body.appendChild(tr);
     }
+    renderToolStats();
   }
 
   function prependLiveAuditRow(item) {
@@ -1095,9 +1102,44 @@
     body.prepend(tr);
     const maxRows = Number(($("auditLimit") && $("auditLimit").value) || 200);
     while (body.children.length > maxRows) body.lastElementChild.remove();
+    renderToolStats();
   }
 
   // --- System logs tab & realtime polling ---
+  // Collapse consecutive repetitions of an identical line-block (display only).
+  function collapseRepeatedLines(lines) {
+    const out = [];
+    const n = lines.length;
+    let i = 0;
+    while (i < n) {
+      let matched = false;
+      const maxBlock = Math.min(64, Math.floor((n - i) / 2));
+      for (let len = 1; len <= maxBlock; len++) {
+        let run = 1;
+        while (i + (run + 1) * len <= n) {
+          let same = true;
+          for (let k = 0; k < len; k++) {
+            if (lines[i + run * len + k] !== lines[i + k]) { same = false; break; }
+          }
+          if (!same) break;
+          run++;
+        }
+        if (run > 1) {
+          out.push(...lines.slice(i, i + len));
+          out.push(`········ repeated ×${run} ········`);
+          i += len * run;
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) {
+        out.push(lines[i]);
+        i++;
+      }
+    }
+    return out.join("\n");
+  }
+
   function syncLogLiveBadge() {
     const badge = $("logLiveBadge");
     const chk = $("logLiveToggle");
@@ -1105,6 +1147,49 @@
     const active = Boolean(chk && chk.checked && state.activeTab === "logs" && getSavedSubTab("logs") === "system");
     badge.classList.toggle("active", active);
     badge.textContent = active ? "LIVE" : "PAUSED";
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      if (c === "&") return "&" + "amp;";
+      if (c === "<") return "&" + "lt;";
+      if (c === ">") return "&" + "gt;";
+      if (c === "\"") return "&" + "quot;";
+      return "&" + "#39;";
+    });
+  }
+
+  function renderSysLog(rawLines) {
+    const pre = $("sysLogPre");
+    if (!pre) return;
+    const q = (($("logFilterInput") && $("logFilterInput").value) || "").trim().toLowerCase();
+    let lines = rawLines;
+    if (q) lines = lines.filter((l) => l.toLowerCase().includes(q));
+    pre.textContent = lines.length ? collapseRepeatedLines(lines) : (rawLines.length ? "(no matching lines)" : "(empty)");
+    const badge = $("logStatsBadge");
+    if (badge) badge.textContent = q ? `${lines.length}/${rawLines.length} LN` : `${lines.length} LN`;
+    const auto = $("logAutoScrollToggle");
+    if (auto && auto.checked) pre.scrollTop = pre.scrollHeight;
+  }
+
+  function renderToolStats() {
+    const box = $("auditToolStats");
+    if (!box) return;
+    const counts = {};
+    for (const e of state.auditEntries) {
+      const t = (e.tool || "?").slice(0, 40);
+      counts[t] = (counts[t] || 0) + 1;
+    }
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const max = top.length ? top[0][1] : 1;
+    const rows = top.map(([t, c]) =>
+      `<div class="ts-row"><span class="ts-tool" title="${escHtml(t)}">${escHtml(t)}</span>` +
+      `<span class="ts-track"><span class="ts-fill" style="width:${Math.round((c / max) * 100)}%"></span></span>` +
+      `<span class="ts-count">${c}</span></div>`
+    ).join("");
+    box.innerHTML =
+      `<div class="ts-head">TOOL USAGE · LAST ${state.auditEntries.length} EVENTS</div>` +
+      (rows || `<div class="muted">No data yet.</div>`);
   }
 
   async function loadSysLog({ silent = false } = {}) {
@@ -1119,14 +1204,12 @@
       const r = await api(`/api/logs/${encodeURIComponent(name)}?lines=${encodeURIComponent(lines)}`);
       if (!r.ok) return;
       const data = await r.json();
-      const text = (data.lines || []).join("\n") || "(empty)";
-      if (!silent || text !== state.lastSysLogText) {
-        state.lastSysLogText = text;
-        pre.textContent = text;
-        const autoScroll = $("logAutoScrollToggle");
-        if (autoScroll && autoScroll.checked) {
-          pre.scrollTop = pre.scrollHeight;
-        }
+      const rawLines = data.lines || [];
+      state.lastSysLogRaw = rawLines;
+      const raw = rawLines.join("\n") || "(empty)";
+      if (!silent || raw !== state.lastSysLogText) {
+        state.lastSysLogText = raw;
+        renderSysLog(rawLines);
       }
     } catch {
     } finally {
@@ -1876,6 +1959,80 @@
 
   $("settingsForm").addEventListener("submit", saveConfig);
   if ($("refreshTsStatusBtn")) $("refreshTsStatusBtn").addEventListener("click", loadTunnelStatus);
+  // --- AI Brain: test & ask (uses saved config, not the form draft) -------
+  function brainBox(text, isError) {
+    const box = $("brainStatusBox");
+    if (!box) return;
+    box.textContent = text;
+    box.classList.toggle("brain-err", Boolean(isError));
+  }
+
+  async function brainTest(profile) {
+    const btn = $(profile === "fathur" ? "brainTestFathur" : "brainTestStb");
+    if (btn) { btn.disabled = true; btn.textContent = "Testing..."; }
+    brainBox(`Pinging ${profile} (uses saved config)...`);
+    try {
+      const r = await api("/api/brain/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile }),
+      });
+      const d = await r.json();
+      if (d.ok) {
+        const u = d.usage || {};
+        brainBox(
+          `${profile}: OK — model=${d.model} reply="${(d.content || "").slice(0, 60)}" ` +
+          `tokens=${u.total_tokens ?? "?"} elapsed=${d.elapsed}s`
+        );
+      } else {
+        brainBox(`${profile}: FAIL — ${d.error || r.status}`, true);
+      }
+    } catch (e) {
+      brainBox(`${profile}: FAIL — ${e.message || e}`, true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = profile === "fathur" ? "Test fathur" : "Test stb"; }
+    }
+  }
+
+  async function brainAsk() {
+    const input = $("brainAskInput");
+    const prompt = (input && input.value || "").trim();
+    if (!prompt) return;
+    const btn = $("brainAskBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "..."; }
+    brainBox("Thinking...");
+    try {
+      const r = await api("/api/brain/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+      const d = await r.json();
+      if (d.ok) {
+        brainBox(
+          `[${d.profile} · ${d.model} · ${d.elapsed}s]\n` +
+          (d.content || "(empty)") +
+          (d.finish_reason === "length" ? "\n(truncated — raise max_tokens)" : "")
+        );
+      } else {
+        brainBox(`FAIL — ${d.error || r.status}`, true);
+      }
+    } catch (e) {
+      brainBox(`FAIL — ${e.message || e}`, true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Ask"; }
+    }
+  }
+
+  const testF = $("brainTestFathur");
+  if (testF) testF.addEventListener("click", () => brainTest("fathur"));
+  const testS = $("brainTestStb");
+  if (testS) testS.addEventListener("click", () => brainTest("stb"));
+  const askBtn = $("brainAskBtn");
+  if (askBtn) askBtn.addEventListener("click", brainAsk);
+  const askInput = $("brainAskInput");
+  if (askInput) askInput.addEventListener("keydown", (ev) => { if (ev.key === "Enter") brainAsk(); });
+
   $("resetCfgBtn").addEventListener("click", async () => {
     if (!confirm("Reset all settings to defaults?")) return;
     const r = await api("/api/config/reset", { method: "POST" });
@@ -1902,6 +2059,30 @@
   });
 
   $("logRefreshBtn").addEventListener("click", () => loadSysLog());
+  $("logFilterInput").addEventListener("input", () => renderSysLog(state.lastSysLogRaw));
+  $("logCopyBtn").addEventListener("click", () => {
+    const pre = $("sysLogPre");
+    if (!pre) return;
+    const text = pre.textContent;
+    const fallbackCopy = () => {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch {}
+      ta.remove();
+      return ok;
+    };
+    const done = (ok) => showToast(ok ? "Log copied to clipboard." : "Copy failed.");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => done(true), () => done(fallbackCopy()));
+    } else {
+      done(fallbackCopy());
+    }
+  });
   $("logFileSelect").addEventListener("change", () => {
     try { localStorage.setItem(STORAGE_KEYS.logFile, $("logFileSelect").value); } catch {}
     state.lastSysLogText = "";

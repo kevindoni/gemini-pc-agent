@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gemini PC Agent — Admin Dashboard</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=202612101505">
 </head>
 <body>
   <!-- LOGIN VIEW (FigCraft 1375) -->
@@ -313,12 +313,12 @@
                 <div class="card-meta" id="statMcpMeta">Port — · Tools —</div>
               </div>
               <svg class="kpi-mini-viz" viewBox="0 0 58 34" aria-hidden="true">
-                <rect x="4" y="22" width="5" height="10" rx="2" fill="#4285F4"/>
-                <rect x="13" y="18" width="5" height="14" rx="2" fill="#4285F4"/>
-                <rect x="22" y="14" width="5" height="18" rx="2" fill="#6E63F5"/>
-                <rect x="31" y="10" width="5" height="22" rx="2" fill="#6E63F5"/>
-                <rect x="40" y="6" width="5" height="26" rx="2" fill="#9B72CB"/>
-                <rect x="49" y="3" width="5" height="29" rx="2" fill="#D96570"/>
+                <rect x="4" y="22" width="5" height="10" rx="2" fill="var(--accent-blue)"/>
+                <rect x="13" y="18" width="5" height="14" rx="2" fill="var(--accent-blue)"/>
+                <rect x="22" y="14" width="5" height="18" rx="2" fill="var(--accent-indigo)"/>
+                <rect x="31" y="10" width="5" height="22" rx="2" fill="var(--accent-indigo)"/>
+                <rect x="40" y="6" width="5" height="26" rx="2" fill="var(--accent-purple)"/>
+                <rect x="49" y="3" width="5" height="29" rx="2" fill="var(--accent-rose)"/>
               </svg>
             </div>
           </div>
@@ -337,7 +337,7 @@
                 <div class="card-meta" id="statWatchdogMeta">Heartbeat —</div>
               </div>
               <svg class="kpi-mini-viz" viewBox="0 0 58 34" aria-hidden="true">
-                <polyline fill="none" stroke="#6E63F5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="2,28 18,24 30,26 44,10 56,6"/>
+                <polyline fill="none" stroke="var(--accent-indigo)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="2,28 18,24 30,26 44,10 56,6"/>
               </svg>
             </div>
           </div>
@@ -359,7 +359,7 @@
                 </div>
               </div>
               <svg class="kpi-mini-viz" viewBox="0 0 58 34" aria-hidden="true">
-                <path d="M2 24 Q14 4 28 18 T56 14" fill="none" stroke="#9B72CB" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M2 24 Q14 4 28 18 T56 14" fill="none" stroke="var(--accent-purple)" stroke-width="2.2" stroke-linecap="round"/>
               </svg>
             </div>
           </div>
@@ -678,12 +678,12 @@
                   <textarea id="secCmdDeny" rows="3"></textarea>
                 </label>
                 <div class="inline-3">
-                  <label>Max / Min <input id="rlMin" type="number" min="0"></label>
+                  <label>Max / Minute <input id="rlMin" type="number" min="0"></label>
                   <label>Max / Hour <input id="rlHour" type="number" min="0"></label>
                   <label>Max / Day <input id="rlDay" type="number" min="0"></label>
                 </div>
                 <div class="inline-2">
-                  <label>Approval Timeout (sec) <input id="secAprTimeout" type="number" min="10"></label>
+                  <label>Approval Timeout (3–8 sec) <input id="secAprTimeout" type="number" min="3" max="8"></label>
                   <label>Max Undo Snapshots <input id="secUndoMax" type="number" min="1" max="200"></label>
                 </div>
                 <label class="check-row"><input id="secReqApr" type="checkbox"> Require approval for all destructive tools</label>
@@ -900,7 +900,7 @@
             <label class="check-row"><input name="tunnel.force_overwrite" type="checkbox"> Force overwrite conflicting Tailscale port (off by default to protect other services)</label>
             <div style="margin-top:8px">
               <button type="button" id="refreshTsStatusBtn" class="btn ghost btn-sm">Check Tailscale Ports</button>
-              <div id="tsPortStatusBox" class="muted" style="margin-top:6px;font-size:12px">Click "Check Tailscale Ports" to inspect active Serve/Funnel mappings.</div>
+              <div id="tsPortStatusBox" class="ts-port-status">Click "Check Tailscale Ports" to inspect active Serve/Funnel mappings.</div>
             </div>
           </fieldset>
 
@@ -923,6 +923,43 @@
             <label>Obsidian Vault Directory <input name="features.obsidian_vault_dir" type="text" placeholder="D:\Obsidian\MyVault or /home/user/Vault"></label>
             <label>Obsidian Export Directory (optional) <input name="features.obsidian_export_dir" type="text" placeholder="Leave blank for logs/obsidian"></label>
           </fieldset>
+
+          <fieldset>
+            <legend>AI Brain (external, experimental)</legend>
+            <label>Active Brain
+              <select name="brains.active">
+                <option value="gemini-web">gemini-web (default, trusted)</option>
+                <option value="fathur">BANSOS fathur (community router)</option>
+                <option value="stb">STB masb (community router)</option>
+              </select>
+            </label>
+            <label>BANSOS fathur — Base URL
+              <input name="brains.profiles.fathur.base_url" placeholder="https://router.fathur.eu.cc/v1">
+            </label>
+            <div class="inline-2">
+              <label>API Key <input name="brains.profiles.fathur.api_key" type="password" autocomplete="off" placeholder="sk-...">
+              </label>
+              <label>Model <input name="brains.profiles.fathur.model" placeholder="subq/subq-savant-1.4">
+              </label>
+            </div>
+            <label>STB masb — Base URL
+              <input name="brains.profiles.stb.base_url" placeholder="https://ai.masb.web.id/v1">
+            </label>
+            <div class="inline-2">
+              <label>API Key <input name="brains.profiles.stb.api_key" type="password" autocomplete="off" placeholder="sk-...">
+              </label>
+              <label>Model <input name="brains.profiles.stb.model" placeholder="glm-5.3-flash">
+              </label>
+            </div>
+            <div class="controls">
+              <button type="button" id="brainTestFathur" class="btn-mini">Test fathur</button>
+              <button type="button" id="brainTestStb" class="btn-mini">Test stb</button>
+              <input id="brainAskInput" type="text" placeholder="Ask the active brain (nonsensitive only!)..." style="flex:1; min-width:180px">
+              <button type="button" id="brainAskBtn" class="btn-mini">Ask</button>
+            </div>
+            <div id="brainStatusBox" class="ts-port-status">Isi Base URL/Key/Model lalu Save Settings dulu — Test &amp; Ask memakai config tersimpan. Kunci dibagikan publik = perlakukan sebagai publik: jangan kirim data sensitif ke otak ini.</div>
+          </fieldset>
+
 
           <div class="form-actions">
             <button type="submit" class="btn primary"><span data-i18n="settings_save_btn">Save Settings</span></button>
@@ -952,12 +989,22 @@
               </select>
               <input id="logLinesInput" type="number" value="150" min="20" max="2000" style="width:95px">
               <button id="logRefreshBtn" class="btn primary">Reload</button>
-              <label class="check-row" style="margin:0 4px">
-                <input id="logLiveToggle" type="checkbox" checked> Live (2s)
+              <input id="logFilterInput" type="text" placeholder="filter lines..." style="width:150px">
+              <span id="logStatsBadge" class="log-stats">—</span>
+              <button id="logCopyBtn" class="btn-mini" title="Copy isi log yang terlihat">Copy</button>
+              <label class="log-toggle" title="Streaming log tiap 2 detik">
+                <span>Live · 2s</span>
+                <span class="toggle-switch">
+                  <input id="logLiveToggle" type="checkbox" checked>
+                  <span class="toggle-slider"></span>
+                </span>
               </label>
-              <span id="logLiveBadge" class="live-badge active">LIVE</span>
-              <label class="check-row" style="margin:0 4px">
-                <input id="logAutoScrollToggle" type="checkbox" checked> Auto-scroll
+              <label class="log-toggle" title="Gulir otomatis ke baris terbaru">
+                <span>Auto-scroll</span>
+                <span class="toggle-switch">
+                  <input id="logAutoScrollToggle" type="checkbox" checked>
+                  <span class="toggle-slider"></span>
+                </span>
               </label>
             </div>
             <pre id="sysLogPre" class="log-pre">Loading...</pre>
@@ -971,12 +1018,17 @@
               <select id="auditTool"><option value="">All tools</option></select>
               <input id="auditLimit" type="number" value="200" min="10" max="2000" style="width:95px">
               <button id="auditSearchBtn" class="btn primary">Filter</button>
-              <label class="check-row" style="margin:0 4px">
-                <input id="auditLiveToggle" type="checkbox" checked> Live
+              <label class="log-toggle" title="Live update dari SSE">
+                <span>Live</span>
+                <span class="toggle-switch">
+                  <input id="auditLiveToggle" type="checkbox" checked>
+                  <span class="toggle-slider"></span>
+                </span>
               </label>
               <button id="exportJsonBtn" class="btn ghost">Export JSON</button>
               <button id="exportCsvBtn" class="btn ghost">Export CSV</button>
             </div>
+            <div id="auditToolStats" class="tool-stats"></div>
             <div class="table-wrap">
               <table class="card-table">
                 <thead>
@@ -1017,6 +1069,6 @@
   </div>
 
   <script src="/static/i18n.js"></script>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=202612101505"></script>
 </body>
 </html>
